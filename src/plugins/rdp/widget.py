@@ -6,9 +6,9 @@ import sys
 from typing import Optional
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QFont, QFontMetrics
 from PyQt6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
+    QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QPushButton,
+    QFrame,
 )
 
 from src.models.connection import Connection
@@ -84,33 +84,24 @@ class RDPWidget(QWidget):
         conn = self._conn
         port = conn.port if conn.port else 3389
 
-        info_form = QVBoxLayout()
+        # QFormLayout sizes the label column to its widest label in the
+        # current font, so no label is ever clipped.
+        info_form = QFormLayout()
         info_form.setSpacing(6)
+        info_form.setLabelAlignment(
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
 
-        # Label column as wide as the longest label in this font (a fixed
-        # 80px clipped "Resolution:" / "Colour depth:" at larger font sizes).
-        bold = QFont(self.font())
-        bold.setBold(True)
-        label_w = QFontMetrics(bold).horizontalAdvance("Colour depth:") + 8
-
-        def _row(label: str, value: str) -> QHBoxLayout:
-            row = QHBoxLayout()
-            lbl = QLabel(f"<b>{label}</b>")
-            lbl.setFixedWidth(label_w)
-            lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        def _row(label: str, value: str) -> None:
             val = QLabel(value)
             val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            row.addWidget(lbl)
-            row.addWidget(val)
-            row.addStretch()
-            return row
+            info_form.addRow(QLabel(f"<b>{label}</b>"), val)
 
-        info_form.addLayout(_row("Host:", f"{conn.host}:{port}"))
+        _row("Host:", f"{conn.host}:{port}")
         if conn.username:
             user = f"{conn.rdp_domain}\\{conn.username}" if conn.rdp_domain else conn.username
-            info_form.addLayout(_row("User:", user))
-        info_form.addLayout(_row("Resolution:", f"{conn.rdp_width}×{conn.rdp_height}"))
-        info_form.addLayout(_row("Colour depth:", f"{conn.rdp_color_depth}-bit"))
+            _row("User:", user)
+        _row("Resolution:", f"{conn.rdp_width}×{conn.rdp_height}")
+        _row("Colour depth:", f"{conn.rdp_color_depth}-bit")
         card_lay.addLayout(info_form)
 
         card_lay.addWidget(_hline())
@@ -141,9 +132,8 @@ class RDPWidget(QWidget):
         # Platform hint
         hint = self._platform_hint()
         if hint:
-            # No word wrap: a wrapped label makes the card's layout squeeze
-            # every row and clip the text. The hint carries its own newline.
             hint_lbl = QLabel(hint)
+            hint_lbl.setWordWrap(True)
             hint_lbl.setTextInteractionFlags(
                 Qt.TextInteractionFlag.TextSelectableByMouse)
             hint_lbl.setStyleSheet("color: palette(mid); font-size: 11px;")
