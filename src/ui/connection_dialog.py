@@ -16,6 +16,7 @@ from PyQt6.QtCore import Qt
 
 from src.storage.database import Database
 from src.models.connection import Connection
+from src.protocols.rdp_client import requirement_note
 
 # Tab indices (kept as constants so _on_protocol_changed is readable)
 _TAB_BASIC    = 0
@@ -273,10 +274,7 @@ class ConnectionDialog(QDialog):
 
         form.addRow(_separator())
 
-        note = QLabel(
-            "Requires xfreerdp on macOS/Linux (brew install freerdp) "
-            "or uses mstsc.exe on Windows."
-        )
+        note = QLabel(requirement_note())
         note.setWordWrap(True)
         note.setStyleSheet("color: palette(mid);")
         form.addRow("", note)

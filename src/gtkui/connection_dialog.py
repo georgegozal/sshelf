@@ -20,6 +20,7 @@ from gi.repository import Gdk, Gio, Gtk  # noqa: E402
 
 from src.gtkui.widgets import color_picker_button
 from src.models.connection import Connection
+from src.protocols.rdp_client import requirement_note
 from src.storage.database import Database
 
 _DEFAULT_PORTS = {"ssh": 22, "rdp": 3389, "vnc": 5900}
@@ -325,10 +326,7 @@ class ConnectionDialog(Gtk.Window):
         form.add("Colour depth:", self._rdp_depth)
 
         form.add_separator()
-        form.add_wide(_hint(
-            "Requires xfreerdp on macOS/Linux (brew install freerdp) "
-            "or uses mstsc.exe on Windows."
-        ))
+        form.add_wide(_hint(requirement_note()))
 
         self._rdp_page = form
         self._stack.add_titled(form, "rdp", "RDP Options")

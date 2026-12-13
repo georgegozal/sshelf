@@ -17,6 +17,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk  # noqa: E402
 
 from src.gtkui.widgets import Form, hint
+from src.protocols.rdp_client import requirement_note
 from src.storage.database import Database
 from src.ui.themes import theme_names  # pure data, no Qt import
 
@@ -165,7 +166,7 @@ class PreferencesDialog(Gtk.Window):
         self._enable_rdp.set_active(db.get_pref("enable_rdp", "0") == "1")
         self._enable_rdp.set_tooltip_text(
             "Offer RDP as a protocol when adding connections.\n"
-            "Requires xfreerdp on macOS/Linux, or mstsc on Windows."
+            + requirement_note()
         )
         proto.add("Enable RDP support:", self._enable_rdp)
 
