@@ -139,10 +139,15 @@ class RDPWorker(QObject):
         if conn.rdp_domain:
             args += [f"/d:{conn.rdp_domain}"]
         if conn.password:
-            args += [f"/p:{conn.password}"]
+            # Pin NLA so a server that refuses it can't downgrade to the
+            # TLS-only auto-logon, which hands it the plaintext password.
+            args += [f"/p:{conn.password}", "/sec:nla"]
         args += [f"/w:{conn.rdp_width}", f"/h:{conn.rdp_height}"]
         args += [f"/bpp:{conn.rdp_color_depth}"]
-        args += ["/clipboard", "+auto-reconnect", "/cert:ignore"]
+        # Trust on first use: remember the server certificate, refuse if it
+        # later changes. Never /cert:ignore — that lets a network MITM
+        # impersonate the server and harvest the credentials sent below.
+        args += ["/clipboard", "+auto-reconnect", "/cert:tofu"]
         return args
 
     def _build_mstsc_args(self, conn: Connection, port: int) -> list[str]:

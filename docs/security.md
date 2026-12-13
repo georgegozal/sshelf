@@ -105,6 +105,17 @@ sshelf verifies server host keys against your existing `~/.ssh/known_hosts` (plu
 
 `~/.ssh/known_hosts` is only ever appended to, never rewritten, so comments and `@cert-authority` / `@revoked` markers are preserved.
 
+## RDP connections (xfreerdp)
+
+On macOS and Linux, sshelf launches `xfreerdp` with two security settings fixed:
+
+- **Server certificate: trust on first use (`/cert:tofu`).** The first connection to a host records its certificate in FreeRDP's own store under `~/.config/freerdp/`. If the certificate later changes, xfreerdp refuses the connection, and the reason is shown in the tab's reconnect bar. sshelf never passes `/cert:ignore`: that would let anyone on the network path pose as the server and collect the credentials sent to it. If a server was legitimately re-certified, remove its entry from FreeRDP's store and reconnect.
+- **Saved password: NLA only (`/sec:nla`).** When a connection has a saved password, the security protocol is pinned to Network Level Authentication, so a server that refuses NLA cannot downgrade the session to TLS auto-logon, which would hand it the password. Connections with no saved password leave the choice to the server.
+
+xfreerdp gets no stdin. If it would prompt (for example "certificate changed, accept?"), it reads end-of-file and refuses rather than waiting on a terminal the user can't see.
+
+The saved password is still passed to xfreerdp as a `/p:` argument. xfreerdp masks it once it has parsed its arguments, but until then other local users may see it in the process list. On Windows, sshelf hands the connection to `mstsc.exe`, which applies its own certificate and NLA policy.
+
 ## Known limitations
 
 - **No SSH certificate support** — paramiko's certificate authentication is not yet wired up.

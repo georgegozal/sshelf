@@ -18,12 +18,22 @@ source .venv/bin/activate
 python main.py
 ```
 
+## Tests
+
+```bash
+source .venv/bin/activate
+python -m unittest discover -s tests
+```
+
+Tests use the standard library's `unittest` (no extra dependency) and live in `tests/`, one file per module under test (`tests/test_rdp_worker.py` for `src/plugins/rdp/worker.py`). Fake the platform (`sys.platform`, `shutil.which`, `subprocess.Popen`) with `unittest.mock` rather than depending on what the host machine has installed.
+
 ## Project layout
 
 ```
 sshelf/
 ├── main.py                          Entry point — creates QApplication, Database, MainWindow
 ├── requirements.txt
+├── tests/                           unittest suite (python -m unittest discover -s tests)
 ├── docs/                            This documentation
 │   ├── architecture.md
 │   ├── terminal-internals.md
