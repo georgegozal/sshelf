@@ -63,6 +63,7 @@ from PyQt6.QtWidgets import (
 )
 
 from src.models.connection import Connection
+from src.storage.database import APP_DATA_DIR
 from src.protocols.ssh import SSHWorker
 
 # ── Terminal dimensions ──────────────────────────────────────────────────────
@@ -343,7 +344,7 @@ class TerminalWidget(QWidget):
     - Auto-reconnect bar shown on unexpected disconnect (errors).
     - Ctrl+F search bar to find text in the scrollback.
     - Session logging toggle (⏺/⏹) in the header — writes plain text to
-      ~/Library/Application Support/sshelf/logs/.
+      the logs/ folder in the app data dir (see storage.database.app_data_dir).
     - Side panel (⚡ / 📁 buttons) with a Commands tab (SnippetsPanel)
       and an SFTP tab (SFTPPanel).
     """
@@ -758,10 +759,7 @@ class TerminalWidget(QWidget):
             self._log_btn.setToolTip("Start session logging")
             self._set_status("Logging stopped.")
         else:
-            log_dir = (
-                Path.home() / "Library" / "Application Support"
-                / "sshelf" / "logs"
-            )
+            log_dir = APP_DATA_DIR / "logs"
             log_dir.mkdir(parents=True, exist_ok=True)
             ts   = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
             name = re.sub(r"[^\w.-]", "_", self._conn.display_name())

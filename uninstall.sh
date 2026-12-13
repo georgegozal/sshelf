@@ -31,7 +31,7 @@ info "Removed $INSTALL_DIR"
 # -- Note about stored data ---------------------------------------------------
 warn "Your connection database and preferences are kept at:"
 warn "  ~/Library/Application Support/sshelf/  (macOS)"
-warn "  ~/.local/share/sshelf/                 (Linux)"
+warn "  ~/.config/sshelf/                      (Linux)"
 warn "Delete that directory manually if you want to remove all saved connections."
 
 echo ""
