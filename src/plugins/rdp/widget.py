@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
 
 from src.models.connection import Connection
 from src.storage.database import Database
-from .worker import RDPWorker
+from .worker import RDPWorker, find_xfreerdp, install_hint
 
 
 class RDPWidget(QWidget):
@@ -132,8 +132,11 @@ class RDPWidget(QWidget):
         # Platform hint
         hint = self._platform_hint()
         if hint:
+            # No word wrap: a wrapped label makes the card's layout squeeze
+            # every row and clip the text. The hint carries its own newline.
             hint_lbl = QLabel(hint)
-            hint_lbl.setWordWrap(True)
+            hint_lbl.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse)
             hint_lbl.setStyleSheet("color: palette(mid); font-size: 11px;")
             hint_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
             card_lay.addWidget(hint_lbl)
@@ -276,11 +279,10 @@ class RDPWidget(QWidget):
 
     @staticmethod
     def _platform_hint() -> str:
-        if sys.platform == "darwin":
-            return "Requires xfreerdp — install with: brew install freerdp"
-        if sys.platform.startswith("linux"):
-            return "Requires xfreerdp — install with: sudo apt install freerdp2-x11"
-        return ""
+        """Install hint for this machine, only while xfreerdp is missing."""
+        if sys.platform == "win32" or find_xfreerdp():
+            return ""
+        return f"Requires xfreerdp — install with:\n{install_hint()}"
 
 
 def _hline() -> QFrame:
