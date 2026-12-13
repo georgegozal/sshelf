@@ -188,10 +188,15 @@ class Database:
             )
         self._conn.commit()
 
-        # Persist the password in Keychain (after we have a valid id)
-        if password and conn.id is not None:
-            keychain.store(conn.id, password)
-            conn.password = password  # restore on the in-memory object
+        # Persist the password in Keychain (after we have a valid id). An
+        # empty password removes the stored one: otherwise _fill_password
+        # brings back a password the user cleared.
+        if conn.id is not None:
+            if password:
+                keychain.store(conn.id, password)
+                conn.password = password  # restore on the in-memory object
+            else:
+                keychain.delete(conn.id)
 
         return conn
 
