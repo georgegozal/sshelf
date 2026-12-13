@@ -14,7 +14,8 @@ from PyQt6.QtWidgets import (
 from src.models.connection import Connection
 from src.storage.database import Database
 from src.plugins.reconnect_bar import make_reconnect_bar
-from .worker import RDPWorker, find_xfreerdp, install_hint
+from src.protocols.rdp_client import find_xfreerdp, install_hint
+from .worker import RDPWorker
 
 
 class RDPWidget(QWidget):

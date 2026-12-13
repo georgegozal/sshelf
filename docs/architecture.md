@@ -211,7 +211,7 @@ src/plugins/
 
 Enable a protocol in **Preferences → Optional Protocols**.  When enabled, the protocol appears in the connection dialog's Protocol dropdown.  The plugin code is loaded lazily (`from src.plugins.rdp import RDPWidget`) — it is never imported when the plugin is disabled.
 
-**RDP requirements:** `xfreerdp3` or `xfreerdp`, or the built-in `mstsc.exe` on Windows. When xfreerdp is missing, the RDP tab and the launch error show only the install command for this machine (`install_hint()` in `rdp/worker.py`):
+**RDP requirements:** `xfreerdp3` or `xfreerdp`, or the built-in `mstsc.exe` on Windows. When xfreerdp is missing, the RDP tab, the launch error, and the RDP notes in the Qt and GTK connection and preferences dialogs show only the install command for this machine. That logic is in `src/protocols/rdp_client.py` (`find_xfreerdp()`, `install_hint()`, `requirement_note()`), which has no Qt import so the GTK build can use it too:
 
 | Platform | Command |
 |---|---|

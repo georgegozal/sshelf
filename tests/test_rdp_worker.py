@@ -13,6 +13,7 @@ from unittest import mock
 
 from src.models.connection import Connection
 from src.plugins.rdp import worker as rdp_worker
+from src.protocols import rdp_client
 from src.plugins.rdp.worker import RDPWorker
 
 
@@ -44,7 +45,7 @@ def launch(conn: Connection, *, exit_code: int = 0,
     disconnected: list[str] = []
     worker.disconnected.connect(disconnected.append)
     with mock.patch.object(sys, "platform", "linux"), \
-         mock.patch.object(rdp_worker.shutil, "which",
+         mock.patch.object(rdp_client.shutil, "which",
                            side_effect=lambda name: f"/usr/bin/{name}"), \
          mock.patch.object(rdp_worker.subprocess, "Popen",
                            side_effect=fake_popen):
@@ -126,10 +127,10 @@ def missing_client_error(platform: str, tools: set[str]) -> str:
     errors: list[str] = []
     worker = RDPWorker(rdp_conn())
     worker.error.connect(errors.append)
-    rdp_worker.install_hint.cache_clear()  # each test fakes a different machine
+    rdp_client.install_hint.cache_clear()  # each test fakes a different machine
     which = lambda name: f"/usr/bin/{name}" if name in tools else None
     with mock.patch.object(sys, "platform", platform), \
-         mock.patch.object(rdp_worker.shutil, "which", side_effect=which), \
+         mock.patch.object(rdp_client.shutil, "which", side_effect=which), \
          mock.patch.object(rdp_worker.subprocess, "Popen") as popen:
         worker.run()
     popen.assert_not_called()

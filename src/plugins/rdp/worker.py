@@ -4,26 +4,16 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
-from functools import lru_cache
 from pathlib import Path
 from typing import BinaryIO, Optional
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from src.models.connection import Connection
-
-
-def find_xfreerdp() -> Optional[str]:
-    """Return the path to xfreerdp3 or xfreerdp, whichever is found first."""
-    for name in ("xfreerdp3", "xfreerdp"):
-        path = shutil.which(name)
-        if path:
-            return path
-    return None
+from src.protocols.rdp_client import find_xfreerdp, install_hint
 
 
 def _mstsc_path() -> Optional[str]:
@@ -31,26 +21,6 @@ def _mstsc_path() -> Optional[str]:
     sysroot = os.environ.get("SYSTEMROOT", r"C:\Windows")
     candidate = Path(sysroot) / "system32" / "mstsc.exe"
     return str(candidate) if candidate.exists() else None
-
-
-# (package manager, install command) — first one present on this machine wins.
-_LINUX_INSTALL_HINTS = (
-    ("apt",    "sudo apt install freerdp3-x11   (older releases: freerdp2-x11)"),
-    ("dnf",    "sudo dnf install freerdp"),
-    ("pacman", "sudo pacman -S freerdp"),
-    ("zypper", "sudo zypper install freerdp"),
-)
-
-
-@lru_cache(maxsize=1)  # the package manager doesn't change mid-run
-def install_hint() -> str:
-    """The FreeRDP install command for this OS / package manager only."""
-    if sys.platform == "darwin":
-        return "brew install freerdp"
-    for manager, command in _LINUX_INSTALL_HINTS:
-        if shutil.which(manager):
-            return command
-    return "your distribution's freerdp package (provides xfreerdp)"
 
 
 _LOG_PREFIX = re.compile(r"^(\[[^\]]*\]\s*)+(-\s*)?")

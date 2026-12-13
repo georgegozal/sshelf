@@ -11,6 +11,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt
 
+from src.protocols.rdp_client import requirement_note
 from src.storage.database import Database
 from src.app import Application
 
@@ -139,7 +140,7 @@ class PreferencesDialog(QDialog):
         self._enable_rdp.setChecked(db.get_pref("enable_rdp", "0") == "1")
         self._enable_rdp.setToolTip(
             "Show RDP (Remote Desktop) as a protocol option when adding connections.\n"
-            "Requires xfreerdp on macOS/Linux or uses built-in mstsc on Windows."
+            + requirement_note()
         )
         proto_form.addRow("Enable RDP support:", self._enable_rdp)
 
