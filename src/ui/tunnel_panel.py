@@ -94,16 +94,16 @@ class TunnelPanel(QWidget):
     -----
     panel = TunnelPanel(db=db, conn_id=conn.id, parent=self)
     # When SSH connects:
-    panel.set_worker(ssh_worker)
+    panel.set_session(ssh_session)
     # When SSH disconnects:
-    panel.set_worker(None)
+    panel.set_session(None)
     """
 
     def __init__(self, db, conn_id: int | None, parent=None) -> None:
         super().__init__(parent)
         self._db = db
         self._conn_id = conn_id
-        self._worker = None
+        self._session = None
         self._active_workers: list = []   # running Local/RemoteTunnelWorker instances
 
         layout = QVBoxLayout(self)
@@ -147,14 +147,14 @@ class TunnelPanel(QWidget):
 
     # ── Public API ─────────────────────────────────────────────────────────────
 
-    def set_worker(self, worker) -> None:
+    def set_session(self, session) -> None:
         """
-        Call with the SSHWorker when the session connects, or None when it closes.
+        Call with the SSHSession when it connects, or None when it closes.
         Starts all enabled tunnels on connect; stops them all on disconnect.
         """
-        self._worker = worker
+        self._session = session
         self._stop_all_active()
-        if worker is not None:
+        if session is not None:
             self._status_lbl.setText("Connected — tunnels active")
             self._status_lbl.setStyleSheet("color: #98c379; font-size: 11px;")
             self._start_enabled_tunnels()
@@ -180,7 +180,7 @@ class TunnelPanel(QWidget):
         self._on_selection_changed(self._list.currentRow())
 
     def _item_text(self, t: Tunnel) -> str:
-        status = "●" if (t.enabled and self._worker is not None) else "○"
+        status = "●" if (t.enabled and self._session is not None) else "○"
         return (
             f"{status}  {t.label}  "
             f"[{t.type}]  :{t.local_port} → {t.remote_host}:{t.remote_port}"
@@ -206,7 +206,7 @@ class TunnelPanel(QWidget):
             t = dlg.result_tunnel()
             t.conn_id = self._conn_id
             self._db.save_tunnel(t)
-            if t.enabled and self._worker is not None:
+            if t.enabled and self._session is not None:
                 self._launch_worker(t)
             self._reload()
 
@@ -227,7 +227,7 @@ class TunnelPanel(QWidget):
         t.enabled = not t.enabled
         if t.id is not None:
             self._db.save_tunnel(t)
-        if t.enabled and self._worker is not None:
+        if t.enabled and self._session is not None:
             self._launch_worker(t)
         self._reload()
 
@@ -243,9 +243,9 @@ class TunnelPanel(QWidget):
 
     def _launch_worker(self, tunnel: Tunnel) -> None:
         """Start a Local or Remote tunnel worker for *tunnel*."""
-        if self._worker is None:
+        if self._session is None:
             return
-        transport = self._worker.get_transport()
+        transport = self._session.get_transport()
         if transport is None:
             return
 

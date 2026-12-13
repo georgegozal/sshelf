@@ -232,7 +232,7 @@ sshelf/
     │   └── keychain.py              OS keychain wrapper (macOS Keychain / GNOME Keyring / Win Credential Manager)
     ├── protocols/
     │   ├── base.py                  Abstract base for protocol workers
-    │   ├── ssh.py                   SSHWorker: paramiko in a QThread (Qt UI)
+    │   ├── ssh.py                   SSHWorker: Qt signal adapter for SSHSession
     │   ├── ssh_core.py              Toolkit-neutral paramiko helpers + host key verification
     │   ├── ssh_session.py           Toolkit-neutral threaded SSH session (plain callbacks; used by the GTK UI)
     │   ├── tunnel_core.py           Toolkit-neutral port-forwarding workers

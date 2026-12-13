@@ -49,7 +49,7 @@ sshelf/
     │   └── keychain.py              macOS Keychain wrapper
     ├── protocols/
     │   ├── base.py                  Abstract base for protocol workers
-    │   ├── ssh.py                   SSHWorker: paramiko in a QThread
+    │   ├── ssh.py                   SSHWorker: Qt signal adapter for SSHSession
     │   └── tunnel_worker.py         LocalTunnelWorker + RemoteTunnelWorker
     ├── plugins/                     Optional protocol plugins (disabled by default)
     │   ├── reconnect_bar.py         make_reconnect_bar() — shared by the RDP and VNC tabs
@@ -83,7 +83,7 @@ sshelf/
 1. **Model** — add the field to `Connection` in `src/models/connection.py`. Update `to_dict()` and `from_dict()`.
 2. **Schema** — add the column to `_SCHEMA` in `src/storage/database.py`. Add it to both the `INSERT` and `UPDATE` statements in `save_connection()`.
 3. **UI** — add an input widget in `src/ui/connection_dialog.py`. Map it in `_load_connection()` and `_build_connection()`.
-4. **Protocol** — if it affects the SSH connection, consume it in `SSHWorker.run()` in `src/protocols/ssh.py`.
+4. **Protocol** — if it affects the SSH connection, consume it in `SSHSession._run()` in `src/protocols/ssh_session.py` (shared by Qt and GTK).
 
 ## Adding a new protocol
 

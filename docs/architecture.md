@@ -46,28 +46,28 @@ Passwords are **never written to SQLite**. `save_connection()` blanks the passwo
 
 ### Protocol layer
 
-`SSHWorker` (`src/protocols/ssh.py`) owns the paramiko `SSHClient` and the interactive shell channel. It lives in a `QThread` so network I/O never blocks the Qt event loop.
+`SSHSession` (`src/protocols/ssh_session.py`) is the one SSH session implementation, shared by the Qt and GTK UIs. It owns the paramiko `SSHClient`, the interactive shell channel and its own background thread, and reports through plain callbacks (`on_connected`, `on_data`, `on_error`, `on_finished`, `on_host_key`) invoked on that thread. It imports no GUI toolkit; `tests/test_ssh_session.py` drives it against an in-process paramiko server.
 
-Signals it emits back to the UI:
-
-| Signal | Payload | Meaning |
-|--------|---------|---------|
-| `connected` | — | Channel is open and ready |
-| `data_received` | `bytes` | Raw bytes from the remote PTY |
-| `error` | `str` | Connection or I/O error |
-| `finished` | — | Session closed (clean or otherwise) |
-
-Methods it exposes (safe to call from the UI thread — paramiko's channel `send` is thread-safe):
+Methods (safe to call from the UI thread):
 
 | Method | Purpose |
 |--------|---------|
-| `send(data: bytes)` | Write keystrokes to the channel |
-| `resize(cols, rows)` | Send SIGWINCH to the remote PTY |
-| `disconnect()` | Close the channel and stop the read loop |
-| `open_sftp()` | Open an SFTP session on the existing connection |
-| `get_transport()` | Return the underlying paramiko `Transport` (used by tunnel workers) |
+| `start()` | Begin connecting on the session thread |
+| `send(data)` | Write keystrokes to the channel |
+| `resize(cols, rows)` | Resize the remote PTY |
+| `answer_host_key(trusted)` | Answer an `on_host_key` prompt; the session thread blocks until then |
+| `disconnect()` | Close the channel, stop the read loop, release any pending prompt |
+| `join(timeout)` | Wait for the session thread to end |
+| `open_sftp()` / `get_transport()` | SFTP and transport on the existing connection (tunnels, mounts) |
 
-`LocalTunnelWorker` and `RemoteTunnelWorker` (`src/protocols/tunnel_worker.py`) run in separate QThreads and use the paramiko transport from an existing `SSHWorker` to forward ports.
+Connect failures are turned into user-facing text by `ssh_core.describe_error(exc)`, which the CLI uses too.
+
+Each UI adapts the callbacks to its own main loop:
+
+- **Qt:** `SSHWorker` (`src/protocols/ssh.py`) owns one `SSHSession` (as `.session`) and re-emits the callbacks as the signals `connected`, `data_received(bytes)`, `error(str)`, `host_key_prompt(str, str, str)` and `finished`. Qt queues them onto the GUI thread. It holds no other logic; callers use `.session` for everything else.
+- **GTK:** `TerminalView` wraps each callback in `GLib.idle_add`.
+
+`LocalTunnelWorker` and `RemoteTunnelWorker` (`src/protocols/tunnel_worker.py`) run in separate QThreads and use the paramiko transport from an existing `SSHSession` to forward ports.
 
 ### UI layer
 
@@ -101,7 +101,7 @@ user clicks ✕ on tab ──► _on_tab_close_requested ──► shutdown + re
 
 #### TerminalWidget
 
-A `QWidget` that combines the SSH session lifecycle (`SSHWorker` in `QThread`) with the terminal display (`_PyteTerminal`). It also hosts a side panel with three tabs: snippets (⚡), SFTP (📁), and port forwarding (🔀).
+A `QWidget` that combines the SSH session lifecycle (`SSHWorker` → `SSHSession`) with the terminal display (`_PyteTerminal`). It also hosts a side panel with three tabs: snippets (⚡), SFTP (📁), and port forwarding (🔀).
 
 ```
 SSHWorker ──data_received──► _PyteTerminal.feed()
@@ -156,14 +156,14 @@ Live green/red health dots on each item are updated via `set_health(conn_id, sta
      c. addTab to QTabWidget
      d. TerminalWidget.start_connection()
 4. start_connection():
-     a. Create QThread + SSHWorker
-     b. Move SSHWorker to thread
-     c. thread.started → SSHWorker.run()
-5. SSHWorker.run() (in background thread):
+     a. Create SSHWorker (which creates an SSHSession at the terminal's size)
+     b. Connect its signals to TerminalWidget slots
+     c. worker.session.start()
+5. SSHSession._run() (on the session thread):
      a. paramiko.SSHClient.connect(host, port, ...)
      b. open_session() → invoke_shell(term="xterm-256color")
-     c. emit connected
-     d. loop: channel.recv() → emit data_received(bytes)
+     c. on_connected → SSHWorker emits connected
+     d. loop: channel.recv() → on_data → SSHWorker emits data_received(bytes)
 6. data_received → _PyteTerminal.feed(raw)
 7. QTimer fires every 16 ms → _render() updates QPlainTextEdit
 ```
@@ -187,8 +187,8 @@ The Home tab shows connection details on single-click without destroying termina
 **Why `SplitView` wraps `TerminalWidget` instead of using it directly?**
 This isolates the split-pane logic from the terminal emulator itself. `TerminalWidget` knows nothing about being one of several panes; `SplitView` aggregates health signals and handles the ⊞ button without touching terminal internals.
 
-**Why `thread.wait()` in `_on_finished`?**
-`thread.quit()` is asynchronous — it posts a quit message to the thread's event loop but returns immediately. If the `TerminalWidget` is deleted before the OS thread actually stops, Qt aborts with "QThread: Destroyed while thread is still running". Calling `thread.wait(2000)` after `quit()` ensures the join completes before any `deleteLater()` can fire.
+**Why `session.join()` in `_on_finished`, reconnect and shutdown?**
+The session thread emits Qt signals through `SSHWorker` until it ends. Joining it (`join(2)`) before any `deleteLater()` guarantees no signal is emitted from a deleted `SSHWorker`. Reconnect never reuses a worker: the old one is muted (`blockSignals`), disconnected, joined and deleted, and a fresh `SSHWorker` + `SSHSession` serves the new attempt.
 
 ---
 

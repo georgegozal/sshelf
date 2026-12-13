@@ -115,7 +115,7 @@ The active theme name is stored in the `preferences` table as `terminal_theme`.
 1. Measures character cell size via `QFontMetrics`.
 2. Divides the viewport dimensions to get `cols` and `rows`.
 3. Calls `screen.resize(rows, cols)` to update the pyte buffer.
-4. Emits `resize_pty(cols, rows)` → `TerminalWidget._on_resize_pty` → `SSHWorker.resize` → paramiko channel `resize_pty`.
+4. Emits `resize_pty(cols, rows)` → `TerminalWidget._on_resize_pty` → `SSHSession.resize` → paramiko channel `resize_pty`.
 
 This ensures the remote shell always receives an accurate TIOCSWINSZ.
 

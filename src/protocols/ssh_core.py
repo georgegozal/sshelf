@@ -1,6 +1,6 @@
 """Pure-paramiko SSH helpers — no Qt dependency.
 
-These functions are shared by SSHWorker (GUI path) and the CLI session
+These functions are shared by SSHSession (GUI paths) and the CLI session
 layer so that connection/auth logic has a single source of truth.
 """
 
@@ -225,3 +225,31 @@ def establish(
     client = build_client(confirm_host_key)
     client.connect(**connect_kwargs(conn, confirm_host_key))
     return client
+
+
+def describe_error(exc: BaseException, host: str = "") -> str:
+    """One-paragraph, user-facing explanation of a failed SSH connect.
+
+    *host* names the target in DNS failures, where the exception itself
+    usually does not.
+    """
+    if isinstance(exc, paramiko.BadHostKeyException):
+        return (
+            f"WARNING: the host key for {exc.hostname} has changed.\n"
+            f"Expected {fingerprint(exc.expected_key)}, "
+            f"got {fingerprint(exc.key)}.\n"
+            "Someone may be intercepting this connection, or the host was "
+            "rebuilt. If the change is legitimate, remove the old entry "
+            f"with:  ssh-keygen -R '{exc.hostname}'"
+        )
+    if isinstance(exc, UnknownHostKeyError):
+        return str(exc)
+    if isinstance(exc, paramiko.AuthenticationException):
+        return f"Authentication failed: {exc}"
+    if isinstance(exc, paramiko.SSHException):
+        return f"SSH error: {exc}"
+    if isinstance(exc, socket.gaierror):
+        return f"Cannot resolve host '{host}': {exc}"
+    if isinstance(exc, OSError):
+        return f"Network error: {exc}"
+    return f"Unexpected error: {exc}"
