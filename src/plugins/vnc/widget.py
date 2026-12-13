@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 
 from src.models.connection import Connection
 from src.storage.database import Database
+from src.plugins.reconnect_bar import make_reconnect_bar
 from .worker import VNCWorker, qt_key_to_keysym
 
 
@@ -262,25 +263,9 @@ class VNCWidget(QWidget):
         root.addWidget(self._canvas, stretch=1)
 
         # Reconnect bar (bottom, hidden by default)
-        self._reconnect_bar = QWidget()
-        self._reconnect_bar.setFixedHeight(36)
-        self._reconnect_bar.setStyleSheet(
-            "background: #c0392b; color: white;"
-        )
-        rb_lay = QHBoxLayout(self._reconnect_bar)
-        rb_lay.setContentsMargins(12, 0, 12, 0)
-        self._err_lbl = QLabel("Disconnected")
-        self._err_lbl.setStyleSheet("color: white; font-size: 12px;")
-        rb_lay.addWidget(self._err_lbl)
-        rb_lay.addStretch()
-        btn_reconnect = QPushButton("↺  Reconnect")
-        btn_reconnect.setStyleSheet(
-            "background: rgba(255,255,255,0.2); color: white; "
-            "border: 1px solid rgba(255,255,255,0.4); padding: 2px 10px;"
-        )
-        btn_reconnect.clicked.connect(self._on_reconnect_clicked)
-        rb_lay.addWidget(btn_reconnect)
-        self._reconnect_bar.setVisible(False)
+        self._reconnect_bar, self._err_lbl = make_reconnect_bar(
+            "Disconnected", self._on_reconnect_clicked,
+            label_style="color: white; font-size: 12px;")
         root.addWidget(self._reconnect_bar)
 
     # ------------------------------------------------------------------

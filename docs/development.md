@@ -52,6 +52,7 @@ sshelf/
     │   ├── ssh.py                   SSHWorker: paramiko in a QThread
     │   └── tunnel_worker.py         LocalTunnelWorker + RemoteTunnelWorker
     ├── plugins/                     Optional protocol plugins (disabled by default)
+    │   ├── reconnect_bar.py         make_reconnect_bar() — shared by the RDP and VNC tabs
     │   ├── rdp/
     │   │   ├── __init__.py          exports RDPWidget
     │   │   ├── widget.py            RDPWidget — status panel, reconnect bar

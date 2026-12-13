@@ -198,6 +198,7 @@ RDP and VNC support lives in `src/plugins/` and is **disabled by default**.  Onl
 
 ```
 src/plugins/
+├── reconnect_bar.py  # make_reconnect_bar() — red "session ended" bar used by both tabs
 ├── rdp/
 │   ├── __init__.py   # exports RDPWidget
 │   ├── widget.py     # RDPWidget — status panel, reconnect bar
