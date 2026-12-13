@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 import os
+import sys
 from pathlib import Path
 from typing import List, Optional
 
@@ -11,8 +12,30 @@ from src.models.connection import Connection
 from src.storage import keychain
 
 
-# Store DB in ~/Library/Application Support/sshelf/
-APP_DATA_DIR = Path.home() / "Library" / "Application Support" / "sshelf"
+def app_data_dir(platform: str = sys.platform,
+                 env: dict[str, str] | None = None,
+                 home: Path | None = None) -> Path:
+    """Per-user folder for the database and session logs.
+
+    macOS:   ~/Library/Application Support/sshelf
+    Windows: %APPDATA%\\sshelf
+    Linux:   $XDG_CONFIG_HOME/sshelf (default ~/.config/sshelf). Not
+             ~/.local/share/sshelf: install.sh puts the app's code there and
+             uninstall.sh deletes it.
+    """
+    env = os.environ if env is None else env
+    home = Path.home() if home is None else home
+    if platform == "darwin":
+        return home / "Library" / "Application Support" / "sshelf"
+    if platform == "win32":
+        return Path(env.get("APPDATA") or home / "AppData" / "Roaming") / "sshelf"
+    xdg = env.get("XDG_CONFIG_HOME", "")
+    # The XDG spec says to ignore relative paths.
+    base = Path(xdg) if xdg and Path(xdg).is_absolute() else home / ".config"
+    return base / "sshelf"
+
+
+APP_DATA_DIR = app_data_dir()
 DB_PATH = APP_DATA_DIR / "connections.db"
 
 _SCHEMA = """

@@ -272,12 +272,13 @@ sshelf/
 | Data | Location |
 |------|----------|
 | Connection metadata (macOS) | `~/Library/Application Support/sshelf/connections.db` |
-| Connection metadata (Linux) | `~/.local/share/sshelf/connections.db` |
+| Connection metadata (Linux) | `~/.config/sshelf/connections.db` (`$XDG_CONFIG_HOME` if set) |
 | Connection metadata (Windows) | `%APPDATA%\sshelf\connections.db` |
 | Passwords & passphrases | OS keychain (service: `sshelf`) — see Security section |
 | Preferences | Same SQLite database, `preferences` table |
 | Snippets | Same SQLite database, `snippets` table |
 | Tunnel rules | Same SQLite database, `tunnels` table |
+| Session logs | `logs/` next to the database |
 
 ## Contributing
 
