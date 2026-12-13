@@ -79,9 +79,9 @@ class _ConnectWorker(QObject):
     error    = pyqtSignal(str)
     finished = pyqtSignal()
 
-    def __init__(self, ssh_worker) -> None:
+    def __init__(self, ssh_session) -> None:
         super().__init__()
-        self._ssh = ssh_worker
+        self._ssh = ssh_session
 
     def run(self) -> None:
         try:

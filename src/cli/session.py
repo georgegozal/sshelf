@@ -126,17 +126,8 @@ def cmd_connect(ref: str) -> None:
     except paramiko.BadHostKeyException as exc:
         print(bad_host_key_message(exc), file=sys.stderr)
         sys.exit(1)
-    except ssh_core.UnknownHostKeyError as exc:
-        print(f"[sshelf] {exc}", file=sys.stderr)
-        sys.exit(1)
-    except paramiko.AuthenticationException as exc:
-        print(f"[sshelf] Authentication failed: {exc}", file=sys.stderr)
-        sys.exit(1)
-    except paramiko.SSHException as exc:
-        print(f"[sshelf] SSH error: {exc}", file=sys.stderr)
-        sys.exit(1)
-    except OSError as exc:
-        print(f"[sshelf] Network error: {exc}", file=sys.stderr)
+    except (paramiko.SSHException, OSError) as exc:
+        print(f"[sshelf] {ssh_core.describe_error(exc, conn.host)}", file=sys.stderr)
         sys.exit(1)
 
     # Detect current terminal size

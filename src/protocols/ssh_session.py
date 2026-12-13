@@ -2,7 +2,7 @@
 
 Wraps ssh_core in a background thread and reports everything through plain
 callbacks, so a UI layer only has to marshal those onto its own main loop
-(GLib.idle_add for GTK). Nothing here imports a GUI toolkit.
+(GLib.idle_add for GTK, queued signals for Qt). Nothing here imports a GUI toolkit.
 
 Callbacks are invoked from the session thread, never from the caller's.
 """
@@ -97,27 +97,8 @@ class SSHSession:
 
             self._read_loop()
 
-        except paramiko.BadHostKeyException as exc:
-            self._on_error(
-                f"WARNING: the host key for {exc.hostname} has changed.\n"
-                f"Expected {ssh_core.fingerprint(exc.expected_key)}, "
-                f"got {ssh_core.fingerprint(exc.key)}.\n"
-                "Someone may be intercepting this connection, or the host was "
-                "rebuilt. If the change is legitimate, remove the old entry "
-                f"with:  ssh-keygen -R '{exc.hostname}'"
-            )
-        except ssh_core.UnknownHostKeyError as exc:
-            self._on_error(str(exc))
-        except paramiko.AuthenticationException as exc:
-            self._on_error(f"Authentication failed: {exc}")
-        except paramiko.SSHException as exc:
-            self._on_error(f"SSH error: {exc}")
-        except socket.gaierror as exc:
-            self._on_error(f"Cannot resolve host '{self._conn.host}': {exc}")
-        except OSError as exc:
-            self._on_error(f"Network error: {exc}")
         except Exception as exc:  # noqa: BLE001
-            self._on_error(f"Unexpected error: {exc}")
+            self._on_error(ssh_core.describe_error(exc, self._conn.host))
         finally:
             self._cleanup()
             self._on_finished()
@@ -176,6 +157,13 @@ class SSHSession:
                 self._channel.resize_pty(width=cols, height=rows)
             except OSError:
                 pass
+
+    def join(self, timeout: float | None = None) -> bool:
+        """Wait for the session thread to end. True if it has (or never ran)."""
+        if self._thread is None or self._thread is threading.current_thread():
+            return True
+        self._thread.join(timeout)
+        return not self._thread.is_alive()
 
     @property
     def running(self) -> bool:

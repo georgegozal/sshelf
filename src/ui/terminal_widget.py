@@ -65,6 +65,7 @@ from PyQt6.QtWidgets import (
 from src.models.connection import Connection
 from src.storage.database import APP_DATA_DIR
 from src.protocols.ssh import SSHWorker
+from src.protocols.ssh_session import SSHSession
 
 # ── Terminal dimensions ──────────────────────────────────────────────────────
 _PTY_COLS_DEFAULT = 220
@@ -285,15 +286,15 @@ class _GetCwdWorker(QObject):
         " | awk '/^n/{print substr($0,2);exit}'"
     )
 
-    def __init__(self, worker: SSHWorker, fallback: str = "") -> None:
+    def __init__(self, session: SSHSession, fallback: str = "") -> None:
         super().__init__()
-        self._worker   = worker
+        self._session  = session
         self._fallback = fallback   # OSC-7 path to use when /proc is absent
 
     def run(self) -> None:
         cwd = ""
         try:
-            transport = self._worker.get_transport()
+            transport = self._session.get_transport()
             if transport:
                 chan = transport.open_session()
                 chan.settimeout(5)
@@ -317,13 +318,13 @@ class _OpenSFTPWorker(QObject):
     ready    = pyqtSignal(object)   # paramiko.SFTPClient
     finished = pyqtSignal()
 
-    def __init__(self, worker: SSHWorker) -> None:
+    def __init__(self, session: SSHSession) -> None:
         super().__init__()
-        self._worker = worker
+        self._session = session
 
     def run(self) -> None:
         try:
-            sftp = self._worker.open_sftp()
+            sftp = self._session.open_sftp()
             if sftp:
                 self.ready.emit(sftp)
         except Exception:  # noqa: BLE001
@@ -360,7 +361,6 @@ class TerminalWidget(QWidget):
         super().__init__(parent)
         self._conn  = connection
         self._db    = db
-        self._thread: Optional[QThread] = None
         self._worker: Optional[SSHWorker] = None
         self._sftp_thread: Optional[QThread] = None
         self._sftp_worker = None
@@ -855,7 +855,7 @@ class TerminalWidget(QWidget):
         if self._cwd_thread and self._cwd_thread.isRunning():
             return
         self._cwd_thread = QThread(self)
-        self._cwd_worker = _GetCwdWorker(self._worker, fallback=self._remote_cwd)
+        self._cwd_worker = _GetCwdWorker(self._worker.session, fallback=self._remote_cwd)
         self._cwd_worker.moveToThread(self._cwd_thread)
         self._cwd_thread.started.connect(self._cwd_worker.run)
         self._cwd_worker.cwd_found.connect(self._on_cwd_detected)
@@ -874,16 +874,15 @@ class TerminalWidget(QWidget):
 
     def start_connection(self) -> None:
         self._had_error = False
-        self._thread = QThread(self)
-        self._worker = SSHWorker(self._conn)
-        self._worker.moveToThread(self._thread)
-        self._thread.started.connect(self._worker.run)
+        screen = self._output.screen
+        self._worker = SSHWorker(self._conn, cols=screen.columns, rows=screen.lines,
+                                 parent=self)
         self._worker.connected.connect(self._on_connected)
         self._worker.data_received.connect(self._on_data)
         self._worker.error.connect(self._on_error)
         self._worker.host_key_prompt.connect(self._on_host_key_prompt)
         self._worker.finished.connect(self._on_finished)
-        self._thread.start()
+        self._worker.session.start()
 
     def _on_host_key_prompt(self, hostname: str, keytype: str, fingerprint: str) -> None:
         """Ask whether to trust a host key we have never seen before.
@@ -904,20 +903,21 @@ class TerminalWidget(QWidget):
         box.setDefaultButton(cancel)
         box.exec()
         if self._worker:
-            self._worker.answer_host_key_prompt(box.clickedButton() is trust)
+            self._worker.session.answer_host_key(box.clickedButton() is trust)
 
     def _on_disconnect(self) -> None:
         """User-initiated disconnect — always closes the tab."""
         self._reconnect_bar.hide()
         self._closing = True
-        if self._had_error or (self._thread and not self._thread.isRunning()):
-            # Thread already finished (after error or before connect) — close now.
+        if (self._had_error or not self._worker
+                or self._worker.session.join(timeout=0)):
+            # Session thread already ended (after error or before connect) — close now.
             self._do_close()
             return
         # Thread still running (connecting or connected): tell worker to stop.
         # _on_finished will call _do_close() once the thread actually ends.
         if self._worker:
-            self._worker.disconnect()
+            self._worker.session.disconnect()
 
     def _do_close(self) -> None:
         """Emit the signals that cause SplitView to remove this pane."""
@@ -950,16 +950,16 @@ class TerminalWidget(QWidget):
             QTimer.singleShot(800, self._setup_sftp)
         # Start port-forwarding tunnels
         if self._tunnel_panel:
-            self._tunnel_panel.set_worker(self._worker)
+            self._tunnel_panel.set_session(self._worker.session)
         # Start reverse mounts
         if self._mount_panel:
-            self._mount_panel.set_worker(self._worker)
+            self._mount_panel.set_session(self._worker.session)
 
     def _setup_sftp(self) -> None:
         if not self._worker or not self._sftp_panel:
             return
         self._sftp_thread = QThread(self)
-        self._sftp_worker = _OpenSFTPWorker(self._worker)
+        self._sftp_worker = _OpenSFTPWorker(self._worker.session)
         self._sftp_worker.moveToThread(self._sftp_thread)
         self._sftp_thread.started.connect(self._sftp_worker.run)
         self._sftp_worker.ready.connect(self._sftp_panel.connect_sftp)
@@ -1000,16 +1000,15 @@ class TerminalWidget(QWidget):
         # Do NOT emit disconnected — keep the tab open for reconnect
 
     def _on_finished(self) -> None:
-        if self._thread:
-            self._thread.quit()
-            self._thread.wait(2000)   # join thread before any deleteLater() can fire
+        if self._worker:
+            self._worker.session.join(2)   # join thread before any deleteLater() can fire
         if self._stats_timer:
             self._stats_timer.stop()
             self._stats_timer = None
         if self._tunnel_panel:
-            self._tunnel_panel.set_worker(None)
+            self._tunnel_panel.set_session(None)
         if self._mount_panel:
-            self._mount_panel.set_worker(None)
+            self._mount_panel.set_session(None)
         if self._closing:
             # User clicked Disconnect while thread was running — close tab now.
             self._do_close()
@@ -1028,22 +1027,13 @@ class TerminalWidget(QWidget):
         self._reconnect_bar.hide()
         self._had_error = False
 
-        # Disconnect signals from old worker so stale callbacks don't fire
+        # Retire the old worker; a fresh one (and session) serves the new attempt
         if self._worker:
-            for sig in (
-                self._worker.connected, self._worker.data_received,
-                self._worker.error, self._worker.finished,
-            ):
-                try:
-                    sig.disconnect()
-                except (TypeError, RuntimeError):
-                    pass
-            self._worker.disconnect()
-        if self._thread:
-            self._thread.quit()
-            self._thread.wait(2000)
+            self._worker.blockSignals(True)   # stale callbacks must not fire
+            self._worker.session.disconnect()
+            self._worker.session.join(2)
+            self._worker.deleteLater()
         self._worker = None
-        self._thread = None
 
         self._remote_cwd = ""
         self._output.feed(b"\r\n\x1b[33m[Reconnecting\xe2\x80\xa6]\x1b[0m\r\n")
@@ -1054,12 +1044,12 @@ class TerminalWidget(QWidget):
     def _on_key(self, data: bytes) -> None:
         self._bytes_tx += len(data)
         if self._worker:
-            self._worker.send(data)
+            self._worker.session.send(data)
         self.key_input.emit(data)   # picked up by MainWindow broadcast logic
 
     def _on_resize_pty(self, cols: int, rows: int) -> None:
         if self._worker:
-            self._worker.resize(cols, rows)
+            self._worker.session.resize(cols, rows)
 
     # ── Cleanup ───────────────────────────────────────────────────────────────
 
@@ -1067,7 +1057,7 @@ class TerminalWidget(QWidget):
         """Send raw bytes to SSH without emitting key_input (broadcast target slot)."""
         self._bytes_tx += len(data)
         if self._worker:
-            self._worker.send(data)
+            self._worker.session.send(data)
 
     def shutdown(self) -> None:
         """Gracefully stop the SSH session and worker thread."""
@@ -1081,14 +1071,12 @@ class TerminalWidget(QWidget):
                 pass
             self._log_file = None
         if self._tunnel_panel:
-            self._tunnel_panel.set_worker(None)
+            self._tunnel_panel.set_session(None)
         if self._mount_panel:
-            self._mount_panel.set_worker(None)
+            self._mount_panel.set_session(None)
         if self._worker:
-            self._worker.disconnect()
-        if self._thread:
-            self._thread.quit()
-            self._thread.wait(2000)
+            self._worker.session.disconnect()
+            self._worker.session.join(2)
         if self._conn.id is not None:
             self.health_changed.emit(self._conn.id, "disconnected")
 

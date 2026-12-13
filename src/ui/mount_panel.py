@@ -122,16 +122,16 @@ class MountPanel(QWidget):
     -----
     panel = MountPanel(db=db, conn_id=conn.id, parent=self)
     # When SSH connects:
-    panel.set_worker(ssh_worker)
+    panel.set_session(ssh_session)
     # When SSH disconnects:
-    panel.set_worker(None)
+    panel.set_session(None)
     """
 
     def __init__(self, db, conn_id: int | None, parent=None) -> None:
         super().__init__(parent)
         self._db       = db
         self._conn_id  = conn_id
-        self._worker   = None
+        self._session   = None
         self._active: list[_MountRunner] = []
 
         layout = QVBoxLayout(self)
@@ -172,11 +172,11 @@ class MountPanel(QWidget):
 
     # ── Public API ─────────────────────────────────────────────────────────────
 
-    def set_worker(self, worker) -> None:
-        """Call with SSHWorker on connect, None on disconnect."""
-        self._worker = worker
+    def set_session(self, session) -> None:
+        """Call with the SSHSession on connect, None on disconnect."""
+        self._session = session
         self._stop_all_active()
-        if worker is not None:
+        if session is not None:
             self._status_lbl.setText("Connected — mounts active")
             self._status_lbl.setStyleSheet("color: #98c379; font-size: 11px;")
             self._start_enabled_mounts()
@@ -202,7 +202,7 @@ class MountPanel(QWidget):
 
     def _item_text(self, m: Mount) -> str:
         active = any(r.is_alive for r in self._active)
-        status = "●" if (m.enabled and self._worker is not None and active) else "○"
+        status = "●" if (m.enabled and self._session is not None and active) else "○"
         return f"{status}  {m.label}   {m.local_dir}  →  {m.remote_dir}"
 
     def _on_selection_changed(self, row: int) -> None:
@@ -227,7 +227,7 @@ class MountPanel(QWidget):
                 return
             m.conn_id = self._conn_id
             self._db.save_mount(m)
-            if m.enabled and self._worker is not None:
+            if m.enabled and self._session is not None:
                 self._launch_runner(m)
             self._reload()
 
@@ -248,7 +248,7 @@ class MountPanel(QWidget):
         m.enabled = not m.enabled
         if m.id is not None:
             self._db.save_mount(m)
-        if m.enabled and self._worker is not None:
+        if m.enabled and self._session is not None:
             self._launch_runner(m)
         self._reload()
 
@@ -265,9 +265,9 @@ class MountPanel(QWidget):
         QTimer.singleShot(1500, self._reload)
 
     def _launch_runner(self, mount: Mount) -> None:
-        if self._worker is None:
+        if self._session is None:
             return
-        transport = self._worker.get_transport()
+        transport = self._session.get_transport()
         if transport is None:
             return
         try:
