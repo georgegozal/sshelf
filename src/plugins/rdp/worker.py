@@ -3,19 +3,21 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import BinaryIO, Optional
 
 from PyQt6.QtCore import QObject, pyqtSignal
 
 from src.models.connection import Connection
 
 
-def _find_xfreerdp() -> Optional[str]:
+def find_xfreerdp() -> Optional[str]:
     """Return the path to xfreerdp3 or xfreerdp, whichever is found first."""
     for name in ("xfreerdp3", "xfreerdp"):
         path = shutil.which(name)
@@ -29,6 +31,49 @@ def _mstsc_path() -> Optional[str]:
     sysroot = os.environ.get("SYSTEMROOT", r"C:\Windows")
     candidate = Path(sysroot) / "system32" / "mstsc.exe"
     return str(candidate) if candidate.exists() else None
+
+
+# (package manager, install command) — first one present on this machine wins.
+_LINUX_INSTALL_HINTS = (
+    ("apt",    "sudo apt install freerdp3-x11   (older releases: freerdp2-x11)"),
+    ("dnf",    "sudo dnf install freerdp"),
+    ("pacman", "sudo pacman -S freerdp"),
+    ("zypper", "sudo zypper install freerdp"),
+)
+
+
+@lru_cache(maxsize=1)  # the package manager doesn't change mid-run
+def install_hint() -> str:
+    """The FreeRDP install command for this OS / package manager only."""
+    if sys.platform == "darwin":
+        return "brew install freerdp"
+    for manager, command in _LINUX_INSTALL_HINTS:
+        if shutil.which(manager):
+            return command
+    return "your distribution's freerdp package (provides xfreerdp)"
+
+
+_LOG_PREFIX = re.compile(r"^(\[[^\]]*\]\s*)+(-\s*)?")
+_LOG_TAIL_BYTES = 64 * 1024
+_REASON_LINES = 4
+
+
+def _failure_reason(client_log: BinaryIO) -> str:
+    """The client's last error/warning lines, without FreeRDP's log prefix.
+
+    xfreerdp writes why it failed (certificate changed, NLA required,
+    auth failure, ...) to stderr; without this the user only sees an
+    exit code. Only the log's tail is read: a long session can leave MBs.
+    """
+    size = client_log.seek(0, os.SEEK_END)
+    client_log.seek(max(0, size - _LOG_TAIL_BYTES))
+    lines = client_log.read().decode("utf-8", "replace").splitlines()
+    if size > _LOG_TAIL_BYTES:
+        lines = lines[1:]  # first line was cut mid-way by the seek
+    picked = [line for line in lines
+              if "[ERROR]" in line or "[WARN]" in line] or lines
+    return "\n".join(_LOG_PREFIX.sub("", line).strip()
+                     for line in picked[-_REASON_LINES:] if line.strip())
 
 
 class RDPWorker(QObject):
@@ -75,24 +120,31 @@ class RDPWorker(QObject):
             self.error.emit(str(exc))
             return
 
-        try:
-            self._proc = subprocess.Popen(
-                args,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except FileNotFoundError as exc:
-            self.error.emit(f"Could not launch RDP client: {exc}")
-            return
-        except OSError as exc:
-            self.error.emit(str(exc))
-            return
+        # Client diagnostics go to an anonymous temp file (not a pipe, which
+        # could fill and block the client) so a failure can be explained.
+        with tempfile.TemporaryFile() as client_log:
+            try:
+                self._proc = subprocess.Popen(
+                    args,
+                    # No terminal in a GUI app: a client prompt (e.g. "certificate
+                    # changed, accept? Y/T/N") must read EOF and refuse, not hang.
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=client_log,
+                )
+            except FileNotFoundError as exc:
+                self.error.emit(f"Could not launch RDP client: {exc}")
+                return
+            except OSError as exc:
+                self.error.emit(str(exc))
+                return
 
-        self._running = True
-        self.connected.emit()
+            self._running = True
+            self.connected.emit()
 
-        # Block until the process exits
-        ret = self._proc.wait()
+            # Block until the process exits
+            ret = self._proc.wait()
+            reason = _failure_reason(client_log) if ret != 0 else ""
 
         # Clean up temp file if we created one
         if self._tmp_rdp:
@@ -104,6 +156,8 @@ class RDPWorker(QObject):
 
         if self._running:
             msg = f"RDP session ended (exit code {ret})."
+            if reason:
+                msg += "\n" + reason
             self.disconnected.emit(msg)
         self._running = False
 
@@ -119,13 +173,10 @@ class RDPWorker(QObject):
             return self._build_mstsc_args(conn, port)
 
         # macOS / Linux — try xfreerdp
-        xfreerdp = _find_xfreerdp()
+        xfreerdp = find_xfreerdp()
         if not xfreerdp:
             raise RuntimeError(
-                "xfreerdp not found. Install it with:\n"
-                "  macOS:  brew install freerdp\n"
-                "  Ubuntu: sudo apt install freerdp2-x11\n"
-                "  Arch:   sudo pacman -S freerdp"
+                f"xfreerdp not found. Install it with:\n  {install_hint()}"
             )
         return self._build_xfreerdp_args(xfreerdp, conn, port)
 

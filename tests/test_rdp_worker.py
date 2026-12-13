@@ -80,5 +80,91 @@ class XfreerdpSecurityNegotiation(unittest.TestCase):
         self.assertFalse([a for a in argv if a.startswith("/sec:")])
 
 
+class XfreerdpNeverPromptsInvisibly(unittest.TestCase):
+    """sshelf shows no terminal, so xfreerdp must not wait on stdin
+    (certificate-changed Y/T/N, missing username, ...)."""
+
+    def test_client_gets_no_stdin(self):
+        run = launch(rdp_conn(password="s3cret"))
+        self.assertIs(run.popen_kwargs.get("stdin"),
+                      rdp_worker.subprocess.DEVNULL)
+
+
+class FailedSessionExplainsWhy(unittest.TestCase):
+    CERT_CHANGED = (
+        b"[12:00:01:000] [4242:4243] [INFO][com.freerdp.client] connecting\n"
+        b"[12:00:01:100] [4242:4243] [ERROR][com.freerdp.crypto] - "
+        b"The host key for win.example.com:3389 has changed\n"
+        b"[12:00:01:101] [4242:4243] [ERROR][com.freerdp.core] - "
+        b"ERRCONNECT_TLS_CONNECT_FAILED\n"
+    )
+
+    def test_client_error_output_reaches_the_user(self):
+        run = launch(rdp_conn(), exit_code=131, client_stderr=self.CERT_CHANGED)
+        self.assertEqual(len(run.disconnected), 1)
+        msg = run.disconnected[0]
+        self.assertIn("exit code 131", msg)
+        self.assertIn("host key for win.example.com:3389 has changed", msg)
+        self.assertIn("ERRCONNECT_TLS_CONNECT_FAILED", msg)
+
+    def test_long_session_log_still_ends_with_the_error(self):
+        chatter = b"[12:00:00:000] [1:1] [WARN][com.freerdp.channels] noise\n"
+        run = launch(rdp_conn(), exit_code=131,
+                     client_stderr=chatter * 20_000 + self.CERT_CHANGED)
+        msg = run.disconnected[0]
+        self.assertIn("ERRCONNECT_TLS_CONNECT_FAILED", msg)
+        self.assertLessEqual(msg.count("\n"), 4)
+
+    def test_clean_exit_shows_no_client_chatter(self):
+        run = launch(rdp_conn(), exit_code=0,
+                     client_stderr=b"[INFO][com.freerdp.client] bye\n")
+        self.assertEqual(run.disconnected, ["RDP session ended (exit code 0)."])
+
+
+def missing_client_error(platform: str, tools: set[str]) -> str:
+    """Run the worker where xfreerdp is absent and only `tools` exist."""
+    errors: list[str] = []
+    worker = RDPWorker(rdp_conn())
+    worker.error.connect(errors.append)
+    rdp_worker.install_hint.cache_clear()  # each test fakes a different machine
+    which = lambda name: f"/usr/bin/{name}" if name in tools else None
+    with mock.patch.object(sys, "platform", platform), \
+         mock.patch.object(rdp_worker.shutil, "which", side_effect=which), \
+         mock.patch.object(rdp_worker.subprocess, "Popen") as popen:
+        worker.run()
+    popen.assert_not_called()
+    assert len(errors) == 1, errors
+    return errors[0]
+
+
+class MissingClientHintFitsThisMachine(unittest.TestCase):
+    def test_debian_family_gets_only_the_apt_command(self):
+        msg = missing_client_error("linux", {"apt"})
+        self.assertIn("sudo apt install freerdp", msg)
+        for other in ("brew", "pacman", "dnf", "macOS"):
+            self.assertNotIn(other, msg)
+
+    def test_arch_gets_only_the_pacman_command(self):
+        msg = missing_client_error("linux", {"pacman"})
+        self.assertIn("sudo pacman -S freerdp", msg)
+        self.assertNotIn("apt", msg)
+
+    def test_fedora_gets_only_the_dnf_command(self):
+        msg = missing_client_error("linux", {"dnf"})
+        self.assertIn("sudo dnf install freerdp", msg)
+        self.assertNotIn("apt", msg)
+
+    def test_macos_gets_only_homebrew(self):
+        msg = missing_client_error("darwin", {"brew"})
+        self.assertIn("brew install freerdp", msg)
+        self.assertNotIn("apt", msg)
+
+    def test_unknown_linux_still_names_the_package(self):
+        msg = missing_client_error("linux", set())
+        self.assertIn("xfreerdp not found", msg)
+        self.assertIn("freerdp", msg.split("found", 1)[1])
+        self.assertNotIn("brew", msg)
+
+
 if __name__ == "__main__":
     unittest.main()

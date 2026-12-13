@@ -210,7 +210,17 @@ src/plugins/
 
 Enable a protocol in **Preferences → Optional Protocols**.  When enabled, the protocol appears in the connection dialog's Protocol dropdown.  The plugin code is loaded lazily (`from src.plugins.rdp import RDPWidget`) — it is never imported when the plugin is disabled.
 
-**RDP requirements:** `xfreerdp` (macOS: `brew install freerdp`, Ubuntu: `apt install freerdp2-x11`) or the built-in `mstsc.exe` on Windows.
+**RDP requirements:** `xfreerdp3` or `xfreerdp`, or the built-in `mstsc.exe` on Windows. When xfreerdp is missing, the RDP tab and the launch error show only the install command for this machine (`install_hint()` in `rdp/worker.py`):
+
+| Platform | Command |
+|---|---|
+| macOS | `brew install freerdp` |
+| Debian / Ubuntu (apt) | `sudo apt install freerdp3-x11` (older releases: `freerdp2-x11`) |
+| Fedora (dnf) | `sudo dnf install freerdp` |
+| Arch (pacman) | `sudo pacman -S freerdp` |
+| openSUSE (zypper) | `sudo zypper install freerdp` |
+
+xfreerdp runs with no stdin and its stderr captured to a temp file. When it exits non-zero, its last few `[ERROR]` / `[WARN]` lines are added to the reconnect bar's message, so the user sees why (certificate changed, NLA refused, bad password) and not just an exit code.
 
 **VNC requirements:** none — the worker is a pure-Python RFB 3.8 implementation.
 
