@@ -6,12 +6,14 @@ import sys
 from typing import Optional
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtGui import QFont, QFontMetrics
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
 )
 
 from src.models.connection import Connection
 from src.storage.database import Database
+from src.plugins.reconnect_bar import make_reconnect_bar
 from .worker import RDPWorker, find_xfreerdp, install_hint
 
 
@@ -84,10 +86,16 @@ class RDPWidget(QWidget):
         info_form = QVBoxLayout()
         info_form.setSpacing(6)
 
+        # Label column as wide as the longest label in this font (a fixed
+        # 80px clipped "Resolution:" / "Colour depth:" at larger font sizes).
+        bold = QFont(self.font())
+        bold.setBold(True)
+        label_w = QFontMetrics(bold).horizontalAdvance("Colour depth:") + 8
+
         def _row(label: str, value: str) -> QHBoxLayout:
             row = QHBoxLayout()
             lbl = QLabel(f"<b>{label}</b>")
-            lbl.setFixedWidth(80)
+            lbl.setFixedWidth(label_w)
             lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             val = QLabel(value)
             val.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -142,23 +150,8 @@ class RDPWidget(QWidget):
             card_lay.addWidget(hint_lbl)
 
         # Reconnect bar (bottom)
-        self._reconnect_bar = QWidget()
-        self._reconnect_bar.setFixedHeight(36)
-        self._reconnect_bar.setStyleSheet("background: #c0392b; color: white;")
-        rb_lay = QHBoxLayout(self._reconnect_bar)
-        rb_lay.setContentsMargins(12, 0, 12, 0)
-        self._err_lbl = QLabel("Session ended")
-        self._err_lbl.setStyleSheet("color: white;")
-        rb_lay.addWidget(self._err_lbl)
-        rb_lay.addStretch()
-        btn_reconnect = QPushButton("↺  Reconnect")
-        btn_reconnect.setStyleSheet(
-            "background: rgba(255,255,255,0.2); color: white; "
-            "border: 1px solid rgba(255,255,255,0.4); padding: 2px 10px;"
-        )
-        btn_reconnect.clicked.connect(self._on_reconnect_clicked)
-        rb_lay.addWidget(btn_reconnect)
-        self._reconnect_bar.setVisible(False)
+        self._reconnect_bar, self._err_lbl = make_reconnect_bar(
+            "Session ended", self._on_reconnect_clicked)
         root.addWidget(self._reconnect_bar)
 
     # ------------------------------------------------------------------
