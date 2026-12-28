@@ -15,6 +15,8 @@ An experimental GTK4 build is also in progress (Linux only, SSH sessions only so
 
 ![sshelf screenshot](assets/screenshot.png)
 
+![SSHelf preferences window: themes, optional protocols and terminal features](assets/preferences.png)
+
 ## Features
 
 ### Connection management
