@@ -62,6 +62,7 @@ class Application(QApplication):
             p.setColor(QPalette.ColorRole.Base,            QColor(30, 30, 30))
             p.setColor(QPalette.ColorRole.AlternateBase,   QColor(40, 40, 40))
             p.setColor(QPalette.ColorRole.Text,            QColor(220, 220, 220))
+            p.setColor(QPalette.ColorRole.PlaceholderText, QColor(150, 150, 150))
             p.setColor(QPalette.ColorRole.Button,          QColor(55, 55, 55))
             p.setColor(QPalette.ColorRole.ButtonText,      QColor(220, 220, 220))
             p.setColor(QPalette.ColorRole.Highlight,       QColor(42, 130, 218))
@@ -85,6 +86,13 @@ class Application(QApplication):
             if "macos" in available:
                 app.setStyle("macOS")
             app.setPalette(QPalette())
+
+        # Qt leaves widgets under a style sheet on the previous palette when it
+        # changes at runtime; setting the sheet again makes them pick it up.
+        for widget in app.allWidgets():
+            sheet = widget.styleSheet()
+            if sheet:
+                widget.setStyleSheet(sheet)
 
     def _launch_main_window(self, name: str | None = None) -> None:
         from src.ui.main_window import MainWindow

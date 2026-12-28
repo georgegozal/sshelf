@@ -92,6 +92,13 @@ _NAMED: dict[str, str] = {
     "brightcyan":    "#56b6c2", "brightwhite":   "#ffffff",
 }
 
+# pyte's own names for some ANSI colours → the names used in _NAMED
+_PYTE_ALIASES: dict[str, str] = {
+    "brown":         "yellow",          # SGR 33 / 43
+    "brightbrown":   "brightyellow",    # SGR 93 / 103
+    "bfightmagenta": "brightmagenta",   # SGR 105, misspelled in pyte 0.8
+}
+
 
 # ── Theme application ─────────────────────────────────────────────────────────
 
@@ -154,6 +161,7 @@ def _pyte_color(value: object, is_fg: bool) -> str:
     if isinstance(value, str):
         if len(value) == 6 and all(c in "0123456789abcdefABCDEF" for c in value):
             return f"#{value}"
+        value = _PYTE_ALIASES.get(value, value)
         return _NAMED.get(value, _DEFAULT_FG if is_fg else _DEFAULT_BG)
     return _DEFAULT_FG if is_fg else _DEFAULT_BG
 
